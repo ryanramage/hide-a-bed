@@ -54,10 +54,15 @@ suite('errors', () => {
     assert.strictEqual(RetryableError.isRetryableStatusCode(undefined), false)
   })
 
-  test('isTransientAuthError only retries auth failures on the first attempt', () => {
+  test('isTransientAuthError retries auth failures up to maxAuthRetries', () => {
     assert.strictEqual(isTransientAuthError({ statusCode: 401 }, 0), true)
     assert.strictEqual(isTransientAuthError({ statusCode: 403 }, 0), true)
-    assert.strictEqual(isTransientAuthError({ statusCode: 401 }, 1), false)
+    assert.strictEqual(isTransientAuthError({ statusCode: 401 }, 2), true)
+    assert.strictEqual(isTransientAuthError({ statusCode: 401 }, 3), false)
+    assert.strictEqual(isTransientAuthError({ statusCode: 403 }, 3), false)
+    assert.strictEqual(isTransientAuthError({ statusCode: 401 }, 0, 0), false)
+    assert.strictEqual(isTransientAuthError({ statusCode: 401 }, 0, 1), true)
+    assert.strictEqual(isTransientAuthError({ statusCode: 401 }, 1, 1), false)
     assert.strictEqual(isTransientAuthError({ statusCode: 500 }, 0), false)
     assert.strictEqual(isTransientAuthError(new Error('boom'), 0), false)
   })

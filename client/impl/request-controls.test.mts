@@ -156,13 +156,13 @@ suite('request controls', () => {
     assert.strictEqual(attempt, 2)
   })
 
-  test('bindConfig retries a transient auth response once by default', async t => {
+  test('bindConfig retries transient auth responses up to maxAuthRetries', async t => {
     let attempt = 0
 
     const fetchMock = t.mock.method(globalThis, 'fetch', async () => {
       attempt++
 
-      if (attempt === 1) {
+      if (attempt <= 2) {
         return new Response(JSON.stringify({ error: 'unauthorized', reason: 'socket hiccup' }), {
           status: 401,
           headers: { 'Content-Type': 'application/json' }
@@ -189,6 +189,36 @@ suite('request controls', () => {
     const info = await db.getDBInfo()
 
     assert.strictEqual(info.db_name, 'retry-db')
-    assert.strictEqual(attempt, 2)
+    assert.strictEqual(attempt, 3)
+  })
+
+  test('bindConfig respects custom maxAuthRetries for persistent auth failures', async t => {
+    let attempt = 0
+
+    const fetchMock = t.mock.method(globalThis, 'fetch', async () => {
+      attempt++
+      return new Response(
+        JSON.stringify({ error: 'unauthorized', reason: 'Name or password is incorrect.' }),
+        {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' }
+        }
+      )
+    })
+
+    t.after(() => {
+      fetchMock.mock.restore()
+    })
+
+    const db = bindConfig({
+      backoffFactor: 1,
+      couch: 'http://localhost:5984/retry-db',
+      initialDelay: 0,
+      maxRetries: 10,
+      maxAuthRetries: 2
+    })
+
+    await assert.rejects(() => db.getDBInfo(), /Name or password is incorrect/)
+    assert.strictEqual(attempt, 3)
   })
 })

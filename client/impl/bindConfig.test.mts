@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { suite } from 'node:test'
 import { bindConfig, getBoundWithRetry } from './bindConfig.mts'
-import { RetryableError } from './utils/errors.mts'
+import { OperationError, RetryableError } from './utils/errors.mts'
 import { TEST_DB_URL } from '../test/setup-db.mts'
 import { CouchConfig } from '../schema/config.mts'
 
@@ -73,6 +73,33 @@ suite('getBoundWithRetry', () => {
     const result = await bound('done')
 
     assert.strictEqual(result, 'done')
+    assert.strictEqual(attempts, 3)
+  })
+
+  test('respects maxAuthRetries from config', async () => {
+    let attempts = 0
+    const bound = getBoundWithRetry<() => Promise<void>>(
+      async () => {
+        attempts += 1
+        throw new OperationError('unauthorized', {
+          operation: 'get',
+          statusCode: 401
+        })
+      },
+      CouchConfig.parse({
+        couch: TEST_DB_URL,
+        bindWithRetry: true,
+        maxRetries: 10,
+        maxAuthRetries: 2,
+        initialDelay: 0,
+        backoffFactor: 1
+      })
+    )
+
+    await assert.rejects(
+      () => bound(),
+      (error: unknown) => error instanceof OperationError && error.statusCode === 401
+    )
     assert.strictEqual(attempts, 3)
   })
 

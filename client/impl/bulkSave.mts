@@ -15,6 +15,7 @@ import {
 import { CouchConfig, type CouchConfigInput } from '../schema/config.mts'
 import {
   ConflictError,
+  DEFAULT_MAX_AUTH_RETRIES,
   OperationError,
   RetryableError,
   createResponseError
@@ -158,6 +159,7 @@ export const bulkSaveTransaction = async (
   const logger = createLogger(config)
   const retryOptions = {
     maxRetries: config.maxRetries ?? 10,
+    maxAuthRetries: config.maxAuthRetries ?? DEFAULT_MAX_AUTH_RETRIES,
     initialDelay: config.initialDelay ?? 1000,
     backoffFactor: config.backoffFactor ?? 2
   }

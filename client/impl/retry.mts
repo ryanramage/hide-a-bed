@@ -1,8 +1,21 @@
 import { setTimeout } from 'node:timers/promises'
-import { isTransientAuthError, RetryableError } from './utils/errors.mts'
+import {
+  DEFAULT_MAX_AUTH_RETRIES,
+  isAuthError,
+  isTransientAuthError,
+  RetryableError
+} from './utils/errors.mts'
 
-export const shouldRetryError = (error: unknown, attempt: number) => {
-  return error instanceof RetryableError || isTransientAuthError(error, attempt)
+export const shouldRetryError = (
+  error: unknown,
+  authRetryCount: number,
+  maxAuthRetries = DEFAULT_MAX_AUTH_RETRIES
+) => {
+  if (isAuthError(error)) {
+    return isTransientAuthError(error, authRetryCount, maxAuthRetries)
+  }
+
+  return error instanceof RetryableError
 }
 
 /**
@@ -13,6 +26,10 @@ export interface RetryOptions {
    * Maximum number of retry attempts before rethrowing the original error.
    */
   maxRetries?: number
+  /**
+   * Maximum number of retry attempts for transient 401/403 authentication errors.
+   */
+  maxAuthRetries?: number
   /**
    * Initial wait duration in milliseconds before attempting the first retry.
    */
@@ -41,22 +58,33 @@ export function withRetry<Fn extends (...args: any[]) => MaybePromise<any>>(
   fn: Fn,
   options: RetryOptions = {}
 ): (...args: Parameters<Fn>) => Promise<Awaited<ReturnType<Fn>>> {
-  const { maxRetries = 3, initialDelay = 1000, backoffFactor = 2, maxDelay = 30000 } = options
+  const {
+    maxRetries = 3,
+    maxAuthRetries = DEFAULT_MAX_AUTH_RETRIES,
+    initialDelay = 1000,
+    backoffFactor = 2,
+    maxDelay = 30000
+  } = options
 
   return async (...args: Parameters<Fn>): Promise<Awaited<ReturnType<Fn>>> => {
     let delay = initialDelay
+    let authRetries = 0
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         const result = await fn(...args)
         return result
       } catch (error) {
-        if (!shouldRetryError(error, attempt)) {
+        if (!shouldRetryError(error, authRetries, maxAuthRetries)) {
           throw error
         }
 
         if (attempt === maxRetries) {
           throw error
+        }
+
+        if (isAuthError(error)) {
+          authRetries += 1
         }
 
         const nextDelay = Math.min(delay, maxDelay)
