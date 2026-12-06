@@ -4,7 +4,7 @@ import { createLogger } from './utils/logger.mts'
 import { setTimeout } from 'node:timers/promises'
 import { CouchConfig, type CouchConfigInput } from '../schema/config.mts'
 import { z } from 'zod'
-import { ConflictError, HideABedError, OperationError } from './utils/errors.mts'
+import { ConflictError, HideABedError, isAuthError, OperationError } from './utils/errors.mts'
 import { shouldRetryError } from './retry.mts'
 
 const PatchProperties = z
@@ -78,9 +78,10 @@ export const patchDangerously = async (
 ) => {
   const config = CouchConfig.parse(configInput)
   const logger = createLogger(config)
-  const maxRetries = config.maxRetries || 5
-  let delay = config.initialDelay || 1000
+  const maxRetries = config.maxRetries ?? 5
+  let delay = config.initialDelay ?? 1000
   let attempts = 0
+  let authRetries = 0
 
   logger.info(`Starting patch operation for document ${id}`)
   logger.debug('Patch properties:', properties)
@@ -107,10 +108,15 @@ export const patchDangerously = async (
         throw err
       }
 
-      const shouldRetry = err instanceof ConflictError || shouldRetryError(err, attempts)
+      const shouldRetry =
+        err instanceof ConflictError || shouldRetryError(err, authRetries, config.maxAuthRetries)
 
       if (!shouldRetry) {
         throw err
+      }
+
+      if (isAuthError(err)) {
+        authRetries++
       }
 
       lastError = err

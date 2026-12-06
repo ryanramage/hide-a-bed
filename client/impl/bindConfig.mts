@@ -3,6 +3,7 @@ import { find, type FindBound } from './find.mts'
 import type z from 'zod'
 import { CouchConfig, type CouchConfigInput } from '../schema/config.mts'
 import { withRetry } from './retry.mts'
+import { DEFAULT_MAX_AUTH_RETRIES } from './utils/errors.mts'
 import {
   type BulkGetBound,
   bulkGet,
@@ -94,6 +95,7 @@ export function getBoundWithRetry<TBound extends (...args: any[]) => Promise<any
   if (config.bindWithRetry) {
     return withRetry(bound, {
       maxRetries: config.maxRetries ?? 10,
+      maxAuthRetries: config.maxAuthRetries ?? DEFAULT_MAX_AUTH_RETRIES,
       initialDelay: config.initialDelay ?? 1000,
       backoffFactor: config.backoffFactor ?? 2
     }) as TBound
@@ -113,6 +115,7 @@ function doBind(config: CouchConfig): BoundMethods {
   // Default retry options
   const retryOptions = {
     maxRetries: config.maxRetries ?? 10,
+    maxAuthRetries: config.maxAuthRetries ?? DEFAULT_MAX_AUTH_RETRIES,
     initialDelay: config.initialDelay ?? 1000,
     backoffFactor: config.backoffFactor ?? 2
   }

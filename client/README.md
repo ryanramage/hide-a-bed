@@ -766,6 +766,7 @@ The config object supports the following properties:
 | throwOnGetNotFound | boolean         | false     | If true, `get()` throws `NotFoundError` on 404. If false, `get()` returns `null` |
 | bindWithRetry      | boolean         | true      | When using bindConfig(), adds retry logic to bound methods                       |
 | maxRetries         | number          | 3         | Maximum number of retry attempts for retryable operations                        |
+| maxAuthRetries     | number          | 3         | Maximum number of retry attempts for transient `401`/`403` auth errors           |
 | initialDelay       | number          | 1000      | Initial delay in milliseconds before first retry                                 |
 | backoffFactor      | number          | 2         | Multiplier for exponential backoff between retries                               |
 | useConsoleLogger   | boolean         | false     | If true, enables console logging when no logger is provided                      |
@@ -793,7 +794,7 @@ const config = {
 }
 ```
 
-`bindConfig()` and `withRetry()` now perform a single built-in retry for transient `401` and `403` responses before surfacing the error.
+`bindConfig()` and `withRetry()` perform bounded built-in retries (default `3`, configurable via `maxAuthRetries`) for transient `401` and `403` responses before surfacing the error.
 
 ### withRetry
 

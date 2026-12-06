@@ -145,4 +145,75 @@ suite('patch', () => {
       assert.strictEqual(current._rev, doc._rev)
     })
   })
+
+  test('patchDangerously preserves maxRetries: 0 and counts auth retries separately', async t => {
+    let zeroRetryCalls = 0
+    const fetchMockZero = t.mock.method(globalThis, 'fetch', async () => {
+      zeroRetryCalls += 1
+      return new Response(JSON.stringify({ error: 'unauthorized', reason: 'bad creds' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    })
+
+    await assert.rejects(
+      () =>
+        patchDangerously(
+          { couch: 'http://localhost:5984/patch-zero', maxRetries: 0, initialDelay: 0 },
+          'doc-1',
+          { a: 1 }
+        ),
+      (err: unknown) => err instanceof OperationError && err.statusCode === 401
+    )
+    assert.strictEqual(zeroRetryCalls, 1)
+    fetchMockZero.mock.restore()
+
+    let mixedCalls = 0
+    const fetchMockMixed = t.mock.method(globalThis, 'fetch', async () => {
+      mixedCalls += 1
+      if (mixedCalls === 1) {
+        return new Response(JSON.stringify({ _id: 'doc-1', _rev: '1-a' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+      if (mixedCalls === 2) {
+        return new Response(JSON.stringify({ error: 'conflict', reason: 'conflict' }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+      if (mixedCalls === 3) {
+        return new Response(JSON.stringify({ error: 'unauthorized', reason: 'hiccup' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+      if (mixedCalls === 4) {
+        return new Response(JSON.stringify({ _id: 'doc-1', _rev: '2-b' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+      return new Response(JSON.stringify({ ok: true, id: 'doc-1', rev: '3-c' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    })
+    t.after(() => fetchMockMixed.mock.restore())
+
+    const res = await patchDangerously(
+      {
+        couch: 'http://localhost:5984/patch-mixed',
+        maxRetries: 5,
+        maxAuthRetries: 1,
+        initialDelay: 0,
+        backoffFactor: 1
+      },
+      'doc-1',
+      { a: 1 }
+    )
+    assert.strictEqual(res.rev, '3-c')
+    assert.strictEqual(mixedCalls, 5)
+  })
 })

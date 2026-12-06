@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { DEFAULT_MAX_AUTH_RETRIES } from '../impl/utils/errors.mts'
 import type { StandardSchemaV1 } from '../types/standard-schema.ts'
 import { RequestOptions } from './request.mts'
 
@@ -60,6 +61,13 @@ export const CouchConfig = z
     logger: LoggerSchema.optional().describe(
       'logging interface supporting winston-like or simple function interface'
     ),
+    maxAuthRetries: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .default(DEFAULT_MAX_AUTH_RETRIES)
+      .describe('maximum number of retry attempts for transient 401/403 auth errors'),
     maxRetries: z.number().optional().default(3).describe('maximum number of retry attempts'),
     request: RequestOptions.optional().describe('default request controls for CouchDB requests'),
     throwOnGetNotFound: z

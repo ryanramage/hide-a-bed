@@ -91,11 +91,21 @@ export const hasStatusCode = (error: unknown): error is { statusCode: number } =
   return isObject(error) && 'statusCode' in error && typeof error.statusCode === 'number'
 }
 
-export const isTransientAuthError = (error: unknown, attempt: number) => {
-  if (!hasStatusCode(error)) return false
-  if (attempt > 0) return false
+export const DEFAULT_MAX_AUTH_RETRIES = 3
 
+export const isAuthError = (error: unknown) => {
+  if (!hasStatusCode(error)) return false
   return error.statusCode === 401 || error.statusCode === 403
+}
+
+export const isTransientAuthError = (
+  error: unknown,
+  attempt: number,
+  maxAuthRetries = DEFAULT_MAX_AUTH_RETRIES
+) => {
+  if (attempt >= maxAuthRetries) return false
+
+  return isAuthError(error)
 }
 
 /**

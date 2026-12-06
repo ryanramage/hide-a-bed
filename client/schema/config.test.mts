@@ -10,6 +10,7 @@ suite('CouchConfig', () => {
 
     assert.strictEqual(parsed.couch, 'http://localhost:5984')
     assert.strictEqual(parsed.bindWithRetry, true)
+    assert.strictEqual(parsed.maxAuthRetries, 3)
     assert.strictEqual(parsed.maxRetries, 3)
     assert.strictEqual(parsed.initialDelay, 1000)
     assert.strictEqual(parsed.backoffFactor, 2)
@@ -124,6 +125,19 @@ suite('CouchConfig', () => {
       CouchConfig.parse({
         couch: 'http://alice:secret@localhost:5984/mydb'
       })
+    })
+  })
+
+  test('validates maxAuthRetries as a non-negative integer', () => {
+    assert.strictEqual(
+      CouchConfig.parse({ couch: 'http://localhost:5984', maxAuthRetries: 0 }).maxAuthRetries,
+      0
+    )
+    assert.throws(() => {
+      CouchConfig.parse({ couch: 'http://localhost:5984', maxAuthRetries: -1 })
+    })
+    assert.throws(() => {
+      CouchConfig.parse({ couch: 'http://localhost:5984', maxAuthRetries: 1.5 })
     })
   })
 

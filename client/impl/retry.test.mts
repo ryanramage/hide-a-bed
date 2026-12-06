@@ -75,11 +75,11 @@ suite('withRetry', () => {
     assert.strictEqual(attempts, 3)
   })
 
-  test('retries a transient auth error once by default', async () => {
+  test('retries transient auth errors up to the default maxAuthRetries limit', async () => {
     let attempts = 0
     const fn = async () => {
       attempts += 1
-      if (attempts === 1) {
+      if (attempts <= 3) {
         throw new OperationError('temporary unauthorized', {
           operation: 'get',
           statusCode: 401
@@ -91,16 +91,16 @@ suite('withRetry', () => {
     const wrapped = withRetry(fn, {
       initialDelay: 0,
       maxDelay: 0,
-      maxRetries: 5
+      maxRetries: 10
     })
 
     const result = await wrapped()
 
     assert.strictEqual(result, 'done')
-    assert.strictEqual(attempts, 2)
+    assert.strictEqual(attempts, 4)
   })
 
-  test('does not retry transient auth errors more than once by default', async () => {
+  test('bounds transient auth retries by default even when maxRetries is higher', async () => {
     let attempts = 0
     const fn = async () => {
       attempts += 1
@@ -113,13 +113,89 @@ suite('withRetry', () => {
     const wrapped = withRetry(fn, {
       initialDelay: 0,
       maxDelay: 0,
-      maxRetries: 5
+      maxRetries: 10
     })
 
     await assert.rejects(
       () => wrapped(),
       (err: unknown) => err instanceof OperationError && err.statusCode === 401
     )
-    assert.strictEqual(attempts, 2)
+    assert.strictEqual(attempts, 4)
+  })
+
+  test('respects custom maxAuthRetries including 0 and caps at maxRetries', async () => {
+    let zeroAttempts = 0
+    const noAuthRetry = withRetry(
+      async () => {
+        zeroAttempts += 1
+        throw new OperationError('unauthorized', { operation: 'get', statusCode: 401 })
+      },
+      { initialDelay: 0, maxDelay: 0, maxRetries: 5, maxAuthRetries: 0 }
+    )
+    await assert.rejects(
+      () => noAuthRetry(),
+      (err: unknown) => err instanceof OperationError && err.statusCode === 401
+    )
+    assert.strictEqual(zeroAttempts, 1)
+
+    let cappedAttempts = 0
+    const cappedByMaxRetries = withRetry(
+      async () => {
+        cappedAttempts += 1
+        throw new OperationError('forbidden', { operation: 'get', statusCode: 403 })
+      },
+      { initialDelay: 0, maxDelay: 0, maxRetries: 1, maxAuthRetries: 3 }
+    )
+    await assert.rejects(
+      () => cappedByMaxRetries(),
+      (err: unknown) => err instanceof OperationError && err.statusCode === 403
+    )
+    assert.strictEqual(cappedAttempts, 2)
+  })
+
+  test('does not spend auth retry budget on non-auth retryable errors', async () => {
+    let attempts = 0
+    const fn = async () => {
+      attempts += 1
+      if (attempts === 1) {
+        throw new RetryableError('service unavailable', 503)
+      }
+      if (attempts === 2) {
+        throw new OperationError('temporary unauthorized', {
+          operation: 'get',
+          statusCode: 401
+        })
+      }
+      return 'done'
+    }
+
+    const wrapped = withRetry(fn, {
+      initialDelay: 0,
+      maxDelay: 0,
+      maxRetries: 5,
+      maxAuthRetries: 1
+    })
+
+    const result = await wrapped()
+
+    assert.strictEqual(result, 'done')
+    assert.strictEqual(attempts, 3)
+  })
+
+  test('enforces maxAuthRetries even on RetryableError with 401/403 status', async () => {
+    let attempts = 0
+    const wrapped = withRetry(
+      async () => {
+        attempts += 1
+        throw new RetryableError('Unauthorized', 401)
+      },
+      { initialDelay: 0, maxDelay: 0, maxRetries: 5, maxAuthRetries: 0 }
+    )
+
+    await assert.rejects(
+      () => wrapped(),
+      (err: unknown) => err instanceof RetryableError && err.statusCode === 401
+    )
+    assert.strictEqual(attempts, 1)
   })
 })
