@@ -13,12 +13,28 @@ export async function globalSetup() {
     { stdio: 'inherit' }
   )
 
-  // Wait for the server to start
-  await setTimeout(1000)
+  try {
+    // Wait for HTTP readiness rather than assuming startup takes one second.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const response = await fetch(new URL('/', TEST_DB_URL), {
+          signal: AbortSignal.timeout(1000)
+        })
+        await response.arrayBuffer()
+        if (!response.ok) throw new Error(`PouchDB startup returned ${response.status}`)
+        break
+      } catch (error) {
+        if (attempt === 49 || db_server.exitCode !== null) throw error
+        await setTimeout(100)
+      }
+    }
 
-  // Create a test database
-  await putJson(TEST_DB_URL)
-  await setTimeout(250)
+    // Create a test database only after the server accepts requests.
+    await putJson(TEST_DB_URL)
+  } catch (error) {
+    await globalTeardown()
+    throw error
+  }
 
   console.log('Pouchdb-server started and test database created.')
 }
