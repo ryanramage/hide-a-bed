@@ -1,4 +1,6 @@
-import PouchDB from 'pouchdb-memory'
+import PouchDBCore from 'pouchdb-core'
+import memoryAdapter from 'pouchdb-adapter-memory'
+import mapreduce from 'pouchdb-mapreduce'
 import lodash from 'lodash'
 import { schema, createQuery } from 'hide-a-bed'
 // import { CreateLock, RemoveLock } from './schema/sugar/lock.mjs'
@@ -7,6 +9,7 @@ import { schema, createQuery } from 'hide-a-bed'
 import { EventEmitter } from 'events'
 // PouchDB.plugin(PouchMemoryAdaptor)
 const { cloneDeep } = lodash
+const PouchDB = PouchDBCore.plugin(memoryAdapter).plugin(mapreduce)
 
 const {
   BulkSave,
@@ -33,12 +36,15 @@ export const setup = async (designDocs, dbname) => {
     await db.bulkDocs(convert(designDocs))
   }
 
-  const bulkSave = BulkSave.implementAsync(async (_config, docs) => {
+  const bulkSave = BulkSave.implement(async (_config, docs) => {
     const results = await db.bulkDocs(docs)
-    return results
+    // PouchDB uses error:true; CouchDB returns the error name as a string.
+    return results.map(result => result.error
+      ? { id: result.id, error: result.name, reason: result.message }
+      : result)
   })
 
-  const bulkGet = BulkGet.implementAsync(async (_config, ids, options = {}) => {
+  const bulkGet = BulkGet.implement(async (_config, ids, options = {}) => {
     const includeDocs = options?.includeDocs ?? true
     const resp = await db.allDocs({ include_docs: includeDocs, keys: ids })
 
@@ -54,13 +60,13 @@ export const setup = async (designDocs, dbname) => {
     return resp
   })
 
-  const put = CouchPut.implementAsync(async (_config, doc) => {
+  const put = CouchPut.implement(async (_config, doc) => {
     const result = await db.put(doc)
     result.statusCode = 201
     return result
   })
 
-  const query = SimpleViewQuery.implementAsync(async (_config, view, options) => {
+  const query = SimpleViewQuery.implement(async (_config, view, options) => {
     const query = cloneDeep(options)
     // views com in full couch views, convert to pouch '_design/tick/_view/byDripTS'
     const parts = view.split('/')
@@ -73,7 +79,7 @@ export const setup = async (designDocs, dbname) => {
     return results
   })
 
-  const get = CouchGet.implementAsync(async (_config, id) => {
+  const get = CouchGet.implement(async (_config, id) => {
     try {
       return await db.get(id)
     } catch (error) {
@@ -84,7 +90,7 @@ export const setup = async (designDocs, dbname) => {
     }
   })
 
-  const patch = Patch.implementAsync(async (_config, id, properties) => {
+  const patch = Patch.implement(async (_config, id, properties) => {
     try {
       const doc = await db.get(id)
       if (!doc) return null
@@ -106,18 +112,18 @@ export const setup = async (designDocs, dbname) => {
     }
   })
 
-  const bulkRemove = BulkRemove.implementAsync(async (_config, ids) => {
+  const bulkRemove = BulkRemove.implement(async (_config, ids) => {
     const resp = await bulkGet(_config, ids)
     const rows = resp.rows || []
     const deleteDocs = rows.map(row => ({
       ...row.doc,
       _deleted: true
     }))
-    const results = await db.bulkDocs(deleteDocs)
+    const results = await bulkSave(_config, deleteDocs)
     return results
   })
 
-  const queryStream = SimpleViewQueryStream.implementAsync(async (_config, view, options, onRow) => {
+  const queryStream = SimpleViewQueryStream.implement(async (_config, view, options, onRow) => {
     const query = cloneDeep(options)
     const parts = view.split('/')
     const pouchView = [parts[1], parts[3]].join('/')
@@ -131,7 +137,7 @@ export const setup = async (designDocs, dbname) => {
     }
   })
 
-  const getAtRev = CouchGetAtRev.implementAsync(async (_config, id, rev) => {
+  const getAtRev = CouchGetAtRev.implement(async (_config, id, rev) => {
     try {
       return await db.get(id, { rev })
     } catch (error) {
@@ -141,7 +147,7 @@ export const setup = async (designDocs, dbname) => {
     }
   })
 
-  const bulkGetDictionary = BulkGetDictionary.implementAsync(async (_config, ids, options = {}) => {
+  const bulkGetDictionary = BulkGetDictionary.implement(async (_config, ids, options = {}) => {
     const resp = await bulkGet(_config, ids, options)
     const results = { found: {}, notFound: {} }
 
@@ -161,7 +167,7 @@ export const setup = async (designDocs, dbname) => {
     return results
   })
 
-  const bulkSaveTransaction = BulkSaveTransaction.implementAsync(async (_config, docs) => {
+  const bulkSaveTransaction = BulkSaveTransaction.implement(async (_config, docs) => {
     const results = await bulkSave(_config, docs)
     const errors = results.filter(result => !result.ok)
     if (errors.length) {
@@ -278,7 +284,7 @@ export const setup = async (designDocs, dbname) => {
   }
 }
 
-function convert(designDocs) {
+function convert (designDocs) {
   return designDocs.map(ddoc => {
     const views = Object.keys(ddoc.views)
     views.forEach(viewName => {

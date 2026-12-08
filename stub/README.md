@@ -68,7 +68,22 @@ test('doStuff works in stub mode', async t => {
 Below are all the couch apis available
 -------------
 
-__TODO__
+TODO
+----
 
+## PouchDB 9 compatibility
 
+The stub composes `pouchdb-core`, `pouchdb-adapter-memory` and
+`pouchdb-mapreduce` at version 9. The old `pouchdb-memory` bundle stopped at
+version 6 and included an HTTP adapter that memory-only tests do not need.
+Both ESM and CommonJS entry points remain available.
 
+The stub uses the schema API from `hide-a-bed` 4.2.0. This is a test-package
+dependency, not a requirement to downgrade an application's production client.
+Its Zod 3 function schemas use `implement`, including for promise results.
+Do not replace it with `implementAsync` without migrating the schema dependency.
+
+Bulk write conflicts return CouchDB-shaped `{ id, error, reason }` rows while
+successful rows from the same batch remain successful. Database cleanup still
+requires awaiting `teardown()`. The compatibility tests cover revisions, stale
+patches, partial bulk errors, view key/range/limit/order/reduction, and teardown.
