@@ -59,3 +59,22 @@ suite('queryString', () => {
     assert.equal(params.get('keys'), '["alpha",null,42,{}, {"foo":"bar"}]'.replace(' ', ''))
   })
 })
+
+suite('CouchDB JSON key encoding', () => {
+  const value = ['["generic"]', 'quote"backslash\\line\n', ['nested', null], { name: 'é雪' }]
+  for (const key of ['key', 'keys', 'startkey', 'endkey'] as const) {
+    test(`round-trips ${key} with exact-context JSON strings and nested Unicode values`, () => {
+      const params = new URLSearchParams(queryString({ [key]: value } as ViewOptions))
+      assert.deepEqual(JSON.parse(params.get(key)!), value)
+    })
+  }
+  test('round-trips scalar string keys and keeps document IDs unquoted', () => {
+    const id = 'quote"\\line\n雪'
+    const params = new URLSearchParams(
+      queryString({ key: id, startkey_docid: id, endkey_docid: id })
+    )
+    assert.equal(JSON.parse(params.get('key')!), id)
+    assert.equal(params.get('startkey_docid'), id)
+    assert.equal(params.get('endkey_docid'), id)
+  })
+})

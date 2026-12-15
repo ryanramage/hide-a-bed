@@ -12,24 +12,11 @@ export function queryString(options: ViewOptions = {}): string {
   const searchParams = new URLSearchParams()
   const parsedOptions = ViewOptions.parse(options)
   Object.entries(parsedOptions).forEach(([key, rawValue]) => {
-    let value = rawValue
-    if (KEYS_TO_QUOTE.includes(key as keyof ViewOptions)) {
-      if (typeof value === 'string') value = `"${value}"`
-      if (Array.isArray(value)) {
-        value =
-          '[' +
-          value
-            .map(i => {
-              if (i === null) return 'null'
-              if (typeof i === 'string') return `"${i}"`
-              if (typeof i === 'object' && Object.keys(i).length === 0) return '{}'
-              if (typeof i === 'object') return JSON.stringify(i)
-              return i
-            })
-            .join(',') +
-          ']'
-      }
-    }
+    // JSON.stringify escapes embedded quotes, backslashes and control characters
+    // in scalar and nested keys. Document-ID cursor bounds are raw strings.
+    const value = KEYS_TO_QUOTE.includes(key as keyof ViewOptions)
+      ? JSON.stringify(rawValue)
+      : rawValue
     searchParams.set(key, String(value))
   })
   return searchParams.toString()

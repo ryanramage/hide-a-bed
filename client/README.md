@@ -925,3 +925,8 @@ are validated separately by `MangoQuerySchema` and sent as a JSON POST body to
 Mango options/statistics are documented in the [CouchDB Mango API reference](https://docs.couchdb.org/en/stable/api/database/find.html)
 and [Apache Nano's Mango definitions](https://github.com/apache/couchdb-nano/blob/main/lib/nano.d.ts).
 No Nano dependency is required.
+
+View key options (`key`, `keys`, `startkey`, `endkey`) use JSON serialization,
+including nested arrays/objects, embedded JSON strings, quotes, backslashes,
+control characters and Unicode. Cursor document IDs remain raw URL-encoded
+strings, as CouchDB expects.
