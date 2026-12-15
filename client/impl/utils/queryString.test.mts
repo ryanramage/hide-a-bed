@@ -3,14 +3,7 @@ import test, { suite } from 'node:test'
 import { queryString } from './queryString.mts'
 import type { ViewOptions } from '../../schema/couch/couch.input.schema.ts'
 
-const keysToQuote: Array<keyof ViewOptions> = [
-  'endkey_docid',
-  'endkey',
-  'key',
-  'keys',
-  'startkey',
-  'startkey_docid'
-]
+const keysToQuote: Array<keyof ViewOptions> = ['endkey', 'key', 'keys', 'startkey']
 
 suite('queryString', () => {
   test('queryString quotes string values for KEYS_TO_QUOTE except keys array', () => {
@@ -27,12 +20,29 @@ suite('queryString', () => {
     }
 
     assert.deepEqual(Object.fromEntries(encodedByKey), {
-      endkey_docid: '"banana"',
       endkey: '"banana"',
       key: '"banana"',
-      startkey: '"banana"',
-      startkey_docid: '"banana"'
+      startkey: '"banana"'
     })
+  })
+
+  test('queryString preserves document ID cursors as unquoted strings', () => {
+    const start = 'campaign|recipient/001 "first" & ?#'
+    const end = 'campaign|recipient/099 "last" & ?#'
+    const params = new URLSearchParams(
+      queryString({
+        startkey: 'shared-key',
+        endkey: 'shared-key',
+        startkey_docid: start,
+        endkey_docid: end,
+        skip: 1,
+        limit: 100
+      })
+    )
+    assert.equal(params.get('startkey'), '"shared-key"')
+    assert.equal(params.get('endkey'), '"shared-key"')
+    assert.equal(params.get('startkey_docid'), start)
+    assert.equal(params.get('endkey_docid'), end)
   })
 
   test('queryString leaves primitive options outside KEYS_TO_QUOTE unchanged', () => {

@@ -916,10 +916,11 @@ const result = await db.find<{ title: string }>(query)
 const validated = createMangoResponseSchema(z.object({ title: z.string() })).parse(result)
 ```
 
-View query serialization preserves the existing behavior from before Mango
-support, including quoting `startkey_docid` and `endkey_docid`. Mango options are
-validated separately by `MangoQuerySchema` and sent as a JSON POST body to `_find`;
-they do not change the supported options or serialization of existing view queries.
+View query serialization JSON-quotes view keys (`key`, `keys`, `startkey` and
+`endkey`). Document ID cursors (`startkey_docid` and `endkey_docid`) remain plain
+strings, URL-encoded without JSON quotes, as required by CouchDB. Mango options
+are validated separately by `MangoQuerySchema` and sent as a JSON POST body to
+`_find`; they do not change view query serialization.
 
 Mango options/statistics are documented in the [CouchDB Mango API reference](https://docs.couchdb.org/en/stable/api/database/find.html)
 and [Apache Nano's Mango definitions](https://github.com/apache/couchdb-nano/blob/main/lib/nano.d.ts).
