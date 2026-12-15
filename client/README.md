@@ -925,3 +925,23 @@ are validated separately by `MangoQuerySchema` and sent as a JSON POST body to
 Mango options/statistics are documented in the [CouchDB Mango API reference](https://docs.couchdb.org/en/stable/api/database/find.html)
 and [Apache Nano's Mango definitions](https://github.com/apache/couchdb-nano/blob/main/lib/nano.d.ts).
 No Nano dependency is required.
+
+String components of view key options (`key`, `keys`, `startkey`, `endkey`)
+are JSON-escaped, including embedded quotes, backslashes and control characters.
+Other serialization behavior is unchanged from 7.3.1, including its handling of
+nested empty arrays and top-level object keys. Cursor document IDs remain raw
+URL-encoded strings. Pass raw JavaScript values, without pre-escaping strings.
+
+The 7.3.2 string-escaping regression is covered by a frozen 7.3.1 reference
+comparison across 20,000 queries, all JSON control characters, buffered/streamed
+exact and range queries, and buffered short-GET/large-POST multi-key requests.
+The same query regression can run against a disposable loopback CouchDB using
+`HIDE_A_BED_QUERY_TEST_COUCH_URL` and
+`node --test impl/queryString.integration.test.mts`. Its database name must start
+with `hide-query-test-`; it creates and deletes that disposable database.
+The normal suite uses its isolated PouchDB fixture instead.
+
+Large **streamed** multi-key requests can still fail because of the existing
+stream request's retained query-string handling. This was reproduced against real
+CouchDB on both published 7.3.1 and the string-escaping branch. It is a separate
+limitation; this patch does not change multi-key request construction.
